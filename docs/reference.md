@@ -732,6 +732,18 @@ at a URL on the gateway kept for an hour (the same key reads it), a video at
 (provider/model, one of those the tool's schema lists, for `magpie tool`
 `--model`). Left out, the one in Settings is used. One that isn't listed, or
 that a gateway key may not use, is refused with the models that may be used.
+`generate_video`'s `vendor_params` is an object of the model vendor's own
+fields, sent as they are: `{"aspect_ratio": "9:16"}` for a relay's model that
+takes no `size` (`magpie tool generate_video "a kite" --vendor-params
+'{"aspect_ratio": "9:16"}'`). No `size` is sent unless one is given.
+`generate_image` takes the same, for what its other arguments don't cover:
+`{"negative_prompt": "text", "seed": 42}`, or `{"output_format": "gif",
+"frame_count": 9}` for a model that draws GIFs. The images API
+(`/v1/images/generations`, `/v1/images/edits`) sends such fields on too. A
+GPT Image or DALL·E model gets only those OpenAI documents, a model on
+Alibaba Cloud's own API `negative_prompt`, `prompt_extend`, `seed` and
+`watermark`, one on OpenRouter those of its Image API; a ChatGPT account,
+Copilot, Grok, Gemini, ModelScope and a model that draws in chat get none.
 
 Magpie Image Recognition (*Library → MCP → Discover*, or
 `/mcp/magpie/vision` as an HTTP MCP server) has `read_video` beside
@@ -2982,6 +2994,40 @@ each of these groups ordered by the share used.
   model, else the model list's. The Routing page says why the first went
   first: "Composer 2.5's 200K context window is the smallest that holds
   this request".
+- **Dynamic** (routing groups only): as each new turn begins, the group's
+  classifier rates how hard it is (0 to 3) and what kind of task it is,
+  and the turn goes to the member that fits it best by speed, health,
+  quota pace and what the vendor has cached of the conversation, at a
+  reasoning effort picked for it. magpie sorts the members into three
+  tiers, Frontier, Workhorse and Fast, from what the model list says of
+  them: their prices, reasoning and size, never a fixed list of models.
+  The group needs a classifier; picking Dynamic in the editor picks a
+  small one, which you can change. If the classifier fails or is slow,
+  magpie judges the turn itself and the turn goes on. The agent's tool
+  calls stay on the turn's model, which moves on when the conversation
+  outgrows its context window. Under **Dynamic policy** in the group's
+  editor, or with `magpie group set`:
+  - **Objective** (`goal=balanced|quality|saver|speed`): Balanced weighs
+    fit, speed, quota and health alike; Quality first prefers the
+    stronger models and moves up sooner for coding, debugging and design;
+    Quota saver keeps to free and cheap models and a warm cache unless the
+    turn needs Frontier; Speed first goes by the time to the first token
+    and how fast the model writes.
+  - **Minimum tier** (`floor=auto|fast|workhorse|frontier`): the lowest
+    tier a turn of yours goes to.
+  - **Auto-escalate** (`escalate=on|off`, on by default): the next turn
+    goes a tier up, with more reasoning, after a turn that looped, or
+    when the classifier reads in your message that the last answer didn't
+    work or should be thought again (more readily after a turn you
+    stopped).
+  - **Side-call offload** (`offload=on|off`, on by default): compaction,
+    titles and small subagents go to Fast without asking the classifier.
+
+  The group's rules wait while it is on Dynamic, and are kept for when it
+  isn't. A provider's own accounts and a gateway key's routing can't be
+  Dynamic. `magpie group template dynamic` makes a Dynamic pool of every
+  chat model you have. The Routing page says how the classifier rated
+  the turn and which tier it went to, and lists the top candidates.
 
 The routings besides Quota first are the built-in plugin `rotation` (Routing
 strategies in Plugins › Built-in). It stays on while a provider or group is
@@ -4878,13 +4924,50 @@ release with `gh release edit` while the release is among the newest 100
 (about a day of releases); the feed's ledger reads them every quarter
 hour. A release is never marked prerelease for this.
 
-From source:
+### A Mac on an older macOS
 
-```sh
-go install github.com/yetone/magpie@latest
+When a release's `magpie.app` needs a newer macOS than the one before it
+did, the last line of its `SHA256SUMS` says so, under the same signature:
+
+```
+# magpie.app needs macOS 13.0 or newer; the last for an older macOS is 0.1.8049
 ```
 
-or build locally:
+magpie on a Mac with an older macOS than that stays on the last version it
+runs, or updates to it: it asks the feed again with `older=1` (`older=2`
+when that one's app is too new as well, and so on) and takes the answer
+only when it is the version the line names. The Version row then says
+*Up to date for macOS 12.7.6 · 0.1.8200 needs macOS 13 or newer*, one
+notification says it once, and `magpie update` says it too. Where the line
+is missing or can't be read, or the Mac's version can't, the release is
+taken as any other. The app itself is looked at once more after the
+download: one whose `Info.plist` asks for a newer macOS isn't put in. Only
+the app is held to this; the terminal's `magpie` isn't.
+
+A magpie from before this would install such a release on any macOS. It is
+known by its `User-Agent`, Go's own (`Go-http-client/…`, where one since
+says `magpie`), and the feed hands it the version the line names, on every
+system, as it doesn't say which it runs on. That version knows the line and
+asks for the newest from there. One that reads its updates from GitHub
+isn't held back.
+
+### From source
+
+With Go and git:
+
+```sh
+git clone --depth 1 https://github.com/yetone/magpie
+cd magpie
+make install          # the desktop app, into $GOBIN or $(go env GOPATH)/bin
+```
+
+Without make, as on Windows, run `go install -tags production .` in the
+clone. `go install github.com/yetone/magpie@latest` doesn't work: Go installs
+no program by its address when its `go.mod` replaces modules, and magpie's
+replaces some with its own copies in `third_party/`. A build from source
+doesn't update itself: `git pull`, then install again.
+
+To build in the clone without installing:
 
 ```sh
 make build            # ./magpie with the desktop app (needs cgo + the platform webview)

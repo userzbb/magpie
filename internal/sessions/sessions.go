@@ -582,9 +582,13 @@ func dateOf(t time.Time) string {
 	return day
 }
 
+// Tests set the sessions calendar without replacing the process's
+// time.Local while other packages call time.Now (#4360).
+var systemZone = func() *time.Location { return time.Local }
+
 // local is Settings' time zone as zone last read it: own is nil when none
-// is set, and the days are then the system's, time.Local as it is when
-// asked (a test moves it); local is nil before the first read.
+// is set, and the days are then the system's, as systemZone reads it
+// when asked. Before the first read local is nil.
 var local atomic.Pointer[struct{ own *time.Location }]
 
 // Local is the zone this magpie's days are dates in: Settings' timeZone
@@ -598,7 +602,7 @@ func Local() *time.Location {
 	if z.own != nil {
 		return z.own
 	}
-	return time.Local
+	return systemZone()
 }
 
 // zoneNow reads Settings' zone again, kept for Local, and is Local.
@@ -608,7 +612,7 @@ func zoneNow() *time.Location {
 	if own != nil {
 		return own
 	}
-	return time.Local
+	return systemZone()
 }
 
 func (s *state) day(date string) *day {
@@ -2366,7 +2370,7 @@ func Reset() {
 	grokKinds.reset()
 	kiroCrewDialogue.reset()
 	wslReset()
-	forgetHermesPrints()
+	forgetHermes()
 	dimForget()
 	forgetAgySummaries()
 	forgetThere()
@@ -2419,6 +2423,7 @@ func listSessions(limit int) []Session {
 // listing is the listing at limit, kept or made now, and keptList.made
 // for it: none when the kept one is made, the number the caller had.
 func listing(limit, made int) ([]Session, int, bool) {
+	readHermesAhead()
 	storeMu.RLock()
 	defer storeMu.RUnlock()
 	if limit <= 0 {
@@ -3683,6 +3688,7 @@ func Titles(keys []string) map[string]string {
 			}
 		}
 	}
+	readHermesAhead()
 	mu.Lock()
 	defer mu.Unlock()
 	loadCache()
@@ -3785,6 +3791,7 @@ func Get(key string) (Session, bool) {
 // get is Get, and whether key has files at all: ok is false for a session
 // nothing was said in, which found still says is there.
 func get(key string) (s Session, ok, found bool) {
+	readHermesAhead()
 	mu.Lock()
 	defer mu.Unlock()
 	loadCache()

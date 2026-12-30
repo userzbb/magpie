@@ -1071,6 +1071,13 @@ that app by (`clientapp.Remember` into `client-apps.json` beside the
 settings; an unreadable file is left alone), until the user gives one:
 each field the user set wins (`namedClients`;
 `TestFoundAppIsTheClientsLook`, `TestPruneIconsKeepsClientIcons`).
+An agent in a WSL distro is in the ledger too, by the id its MCP calls
+through magpie are logged under (`codex@wsl:Ubuntu`), though
+`agent.Clients` leaves the distros unasked: it is named as its row on the
+Agents page is and drawn as its kind, *Codex · WSL Ubuntu*
+(`usage.ShownBy`, through `usageapi.lookOf` and `usage.ShownAgent`;
+CyberCaius on Discord: the Agent filter had bare ids beside a blank box;
+`TestWSLAgentsAreNamedAndDrawn`, `TestShownAgent`).
 The stats' `keys` name these sessions too (`MergeExternalStats`), since
 Usage › Sessions lists only the keys it is given (linkaww on Discord: a
 Docker magpie in gateway mode listed almost none;
@@ -2442,16 +2449,24 @@ writes again replaces its tokens, read on or read whole. Its title and
 folder are its row of `conversation_summaries.db` (`title`, and the first
 local `workspace_uris` entry, `agyFolder` turning `file:///C:/…` into
 `C:\…` on Windows). agy writes the title after the transcript, so the row
-is the file's `rev` and a new title reads the conversation again; the
-database is read again only when it or its `-wal` changed, and a failed
-read keeps the rows read before. A row whose conversation has its
+is the file's `rev` and a new title reads the conversation again. A row
+written over in place can leave the database's time and size unchanged.
+If either the database or its `-wal` was under two seconds old at the
+last read, the next listing reads the rows again even with the same time
+and size ([`sqliteStamp`](../../internal/sessions/sqlite_stamp.go),
+`TestAgyRowWrittenWithinATick`, #8088). A failed read keeps the rows
+from the last good read. A row whose conversation has its
 `conversations/<id>.db` and no transcript (#1718; that database is protobuf,
 not read) is listed from the row alone: title, folder, `last_modified_time`,
 no tokens and no conversation to open (`readable`). Resume is `agy --conversation <id>`, which
 picks it up from any folder; when agy is set to use magpie it is the
 agent's launch command (the gateway's variables and `--model`) with
 `--conversation` after it (`sessions.AgyStart`, set by package agent).
-Subagents (`parent_conversation_id`) are not read. On Windows, agy's
+A subagent's `parent_conversation_id` puts it under the conversation
+that started the chain (`agyFold`). If its parent is missing it keeps its
+own entry. The year in review counts the subagent's tools once and drops
+the separate session when the parent link arrives
+(`TestActivityThroughAgyBranch`). On Windows, agy's
 conversations in a WSL distro's `~/.gemini/antigravity-cli` are read with
 the distro's other sessions (`wslScan`, `TestWSLAntigravityApp`).
 OpenCode's in a WSL distro (uk.jent on Discord) are read from
@@ -2644,6 +2659,19 @@ writes rebuilt the whole ledger, and the app grew to 85 GB. Verification:
 `TestConcurrentCallsShareOneRead`, `TestAgentCallsReadsOneAgent`,
 `TestCodexModelEffort*` in `codex_effort_shared_test.go` (the codex-only
 answer equals the whole ledger's), and `sessions-overview-once.test.cjs`.
+
+The Overview asks `/api/usage` for `sessions=0` on open and refresh
+(#11900). For gateway calls alone and with `via=all`, that reply has
+`sessions: null` but keeps `sessionCount` and the other figures. The
+cached summary and ordinary replies keep their rows. See
+`TestUsageRouteViaAllIncludesDirectSessionCalls` and
+`usage-refresh-flight.test.cjs`.
+
+The Requests page asks `/api/usage/requests` for `chart=0` when only the
+page of rows changes (`light` in `loadLedger`, #11900): `series` and `by`,
+the same on every page and most of the reply, come back `null`, and it
+keeps those it shows. Any other read, the timer's too, has them again. See
+`TestRequestsPageWithoutItsChart` and `usage-ledger-page-light.test.cjs`.
 
 The same holds for every long read the Usage page makes (`readOnce`):
 the sessions, their stats and the Overview's `/api/usage`. A Sessions
@@ -3456,6 +3484,12 @@ in [reference.md](../reference.md); the code is
   compared with each new walk, so the same files give the same list, and
   one that grew makes one source new. The list is shared and only read
   (`TestCallSourceListFollowsItsFiles`).
+  The walk is one `OneListing` hold, so one probe vouches for every
+  agent's folder instead of one each (`TestListCallSourcesProbesOnce`).
+  A probe is waited for 100 ms at most (`probeWait`), and once one was
+  given up, not at all until a word comes in time again; the walk lists
+  every folder meanwhile, which takes a few ms (#11900, zhdovelie: a busy
+  Mac's Requests page waited a second for each of two probes).
 - **Turns.** Reads take turns, one at a time beside 16 waiting
   (`FeedReadContext`, `takeTurn`); one more is a 503 with `Retry-After: 1`,
   and one whose reader goes while it waits reads nothing and is answered

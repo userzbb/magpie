@@ -42,17 +42,18 @@ const INITIAL = {
 };
 
 function server(lang, posts) {
-  let projectSkills = { ...INITIAL };
+  const projectSkills = { [APP]: { ...INITIAL }, [SOLO]: Object.fromEntries(KIT_SKILLS.map((n) => [n, ["claude"]])) };
   const lib = () => ({
     dir: `${HOME}/.magpie/library`, backups: `${HOME}/.magpie/backups`, home: HOME,
     agents: [
       agent("claude", "Claude Code", { projectSkills: ".claude/skills" }),
       agent("codex", "Codex", { projectSkills: ".agents/skills" }),
+      agent("alma", "Alma"),
     ],
     instructions: { agents: [] }, servers: [], skills: SKILLS, foundServers: [], foundSkills: [],
     projects: [
-      { dir: APP, name: "app", copy: false, skills: { ...projectSkills }, placed: [], servers: {}, wrote: {} },
-      { dir: SOLO, name: "solo", copy: false, skills: Object.fromEntries(KIT_SKILLS.map((n) => [n, ["claude"]])), placed: [], servers: {}, wrote: {} },
+      { dir: APP, name: "app", copy: false, skills: { ...projectSkills[APP] }, placed: [], servers: {}, wrote: {} },
+      { dir: SOLO, name: "solo", copy: false, skills: { ...projectSkills[SOLO] }, placed: [], servers: {}, wrote: {} },
     ],
   });
   return async (route) => {
@@ -65,8 +66,8 @@ function server(lang, posts) {
       const b = req.postDataJSON();
       posts.push(b);
       for (const n of b.names) {
-        if (b.agents.length) projectSkills[n] = b.agents;
-        else delete projectSkills[n];
+        if (b.agents.length) projectSkills[b.dir][n] = b.agents;
+        else delete projectSkills[b.dir][n];
       }
       return route.fulfill({ json: { ...lib(), result: { changed: [], problems: [] } } });
     }
@@ -127,22 +128,22 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // a group's heading folds and opens its skills, apart from the
         // Library's own group of the same source
         const libKit = page.locator('#view-library .lib-group[data-group="gh:acme/kit"]');
-        await kit.click();
+        await kit.locator(".who .name").click();
         await page.waitForFunction(() => document.querySelectorAll("#view-library .lib-project .lib-projskill").length === 2);
         assert.equal(await kit.locator(".lib-projparthead").count(), 0, "a folded group hides its parts");
         assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem("magpie.libProjectFolds")))[APP + "\ngh:acme/kit"], true, "the project card keeps its fold of the group");
         assert.equal(await page.evaluate(() => localStorage.getItem("magpie.libSkillFolds")), null, "the Library's list has no fold of it");
         assert.equal(await libKit.locator(".lib-subhead").count(), 3, "the Library's group stays open");
-        await card.locator(".lib-projgrouphead").filter({ hasText: "acme/kit" }).click();
+        await card.locator(".lib-projgrouphead").filter({ hasText: "acme/kit" }).locator(".who .name").click();
         await page.waitForFunction(() => document.querySelectorAll("#view-library .lib-project .lib-projskill").length === 11);
 
         // a part's heading folds its own skills
         const hls = card.locator(".lib-projparthead").filter({ hasText: "hls" });
-        await hls.click();
+        await hls.locator(".name").click();
         await page.waitForFunction(() => document.querySelectorAll("#view-library .lib-project .lib-projskill").length === 9);
         assert.equal(await page.evaluate(() => localStorage.getItem("magpie.libSkillFolds")), null, "nor a part's");
         assert.equal(await libKit.locator(".lib-subhead").count(), 3, "the Library's part stays open");
-        await card.locator(".lib-projparthead").filter({ hasText: "hls" }).click();
+        await card.locator(".lib-projparthead").filter({ hasText: "hls" }).locator(".name").click();
         await page.waitForFunction(() => document.querySelectorAll("#view-library .lib-project .lib-projskill").length === 11);
 
         // and folding it in the Library leaves the project card's list alone
@@ -210,11 +211,36 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         });
         assert.ok(picks.length >= 2, "a pick on the group heading and each part's");
         assert.ok(picks.every((x) => x === picks[0]), `picks are not in one column: ${picks.join(", ")}`);
+        // Every installed agent shows as the Library's list shows it; one
+        // reading no project skills folder is there, blocked with why
+        const alma = solo.locator('.lib-projgrouphead .lib-ag[data-agent="alma"]');
+        assert.ok(await alma.count(), "an agent the Library's list shows is on the project card too");
+        assert.ok(await alma.evaluate((b) => b.classList.contains("blocked") && b.getAttribute("aria-disabled") === "true"));
+        assert.ok((await alma.getAttribute("title")).length > 0, "the blocked chip says why");
+        // Trash on a project skill takes it out of this project only
+        assert.equal(await card.locator(".lib-projskill .lib-projrm").count(), 11, "each project skill has its trash");
+        assert.ok(await card.locator(".lib-projgrouphead .lib-projrm").count(), "the group heading has one");
+        assert.ok(await card.locator(".lib-projparthead .lib-projrm").count(), "each part heading has one");
+        const row = card.locator(".lib-projskill").filter({ hasText: "tool-one" });
+        await row.hover();
+        await row.locator(".lib-projrm").click();
+        await page.waitForFunction((dir) => document.querySelectorAll(`#view-library .lib-project[data-dir="${dir}"] .lib-projskill`).length === 10, APP);
+        assert.deepEqual(posts.at(-1), { dir: APP, names: ["tool-one"], agents: [] }, "only this project's placement is cleared");
+        assert.ok(await page.locator("#view-library .lib-group .lib-skill").filter({ hasText: "tool-one" }).count(), "the Library keeps the skill");
+        const part = card.locator(".lib-projparthead").filter({ hasText: "hls" });
+        await part.hover();
+        await part.locator(".lib-projrm").click();
+        await page.waitForFunction((dir) => document.querySelectorAll(`#view-library .lib-project[data-dir="${dir}"] .lib-projskill`).length === 8, APP);
+        assert.deepEqual([...posts.at(-1).names].sort(), ["hls-one", "hls-two"], "a part's trash clears the part's skills");
+        assert.deepEqual(posts.at(-1).agents, [], "nothing in the Library is touched");
+        assert.ok(await page.locator("#view-library .lib-group .lib-skill").filter({ hasText: "hls-one" }).count(), "still in the Library");
         // its fold is its own, not the Library's
-        await solo.locator(".lib-projgrouphead").click();
-        await page.waitForFunction(() => document.querySelectorAll("#view-library .lib-project .lib-projskill").length === 11);
+        await solo.locator(".lib-projgrouphead").locator(".who .name").click();
+        await page.waitForFunction((dir) => document.querySelectorAll(`#view-library .lib-project[data-dir="${dir}"] .lib-projskill`).length === 0, SOLO);
         assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem("magpie.libProjectFolds")))[SOLO + "\ngh:acme/kit"], true);
-        const libFolds = JSON.parse(await page.evaluate(() => localStorage.getItem("magpie.libSkillFolds")) || "{}");
+        await solo.locator(".lib-projgrouphead").locator(".who .name").click();
+        await page.waitForFunction((dir) => document.querySelectorAll(`#view-library .lib-project[data-dir="${dir}"] .lib-projskill`).length === 9, SOLO);
+        const libFolds = JSON.parse(await page.evaluate(() => localStorage.getItem("magpie.libSkillFolds") || "{}"));
         assert.equal(libFolds["gh:acme/kit"], false, "the Library's own fold of acme/kit is untouched");
         assert.ok(Object.keys(libFolds).every((k) => !k.includes(SOLO)), "no fold of the project card's goes into the Library's list");
         assert.equal(await libKit.locator(".lib-subhead").count(), 3, "the Library's group of the same source stays open");

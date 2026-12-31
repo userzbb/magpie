@@ -1007,13 +1007,38 @@ input.lib-setname.lib-subname:disabled { opacity: .65; cursor: not-allowed; }
 /* the heading's chevron keeps its room at the rows' end, as in the
    Library's groups: All and the chips of both lists stand in one column */
 .lib-projlist, .lib-projagents { --lib-chev-room: 25px; }
-.lib-project .lib-projlist > .lib-projgrouphead { position: relative; min-height: 46px; padding: 7px calc(10px + var(--lib-chev-room)) 7px 12px; gap: 12px; }
+.lib-project .lib-projlist > .lib-projgrouphead { position: relative; min-height: 46px; gap: 12px; }
 .lib-project .lib-projlist > .lib-projgrouphead > .chev { position: absolute; inset-block: 0; right: 12px; width: 11px; height: 11px; margin-block: auto; }
 .lib-project .lib-projlist > .lib-row, .lib-project > .lib-row.lib-projagents { padding-right: 10px; }
-.lib-project .lib-projlist > .lib-row > .lib-agents, .lib-project .lib-projagents > .lib-agents { margin-right: var(--lib-chev-room); }
-.lib-project .lib-projlist > .lib-projparthead { min-height: 36px; padding: 0 10px 0 30px; gap: 6px; }
-/* the pick sits at one x down the card's headings too: a part's row keeps
-   its 6px gap, the space to the hand made up here to the group's 12px */
+/* the group heading's right padding already keeps the chevron's room;
+   the other rows keep it with a margin, so All and the chips end at one x */
+.lib-project .lib-projlist > .lib-row.lib-projgrouphead { padding: 7px calc(10px + var(--lib-chev-room)) 7px 12px; }
+.lib-project .lib-projlist > .lib-row:not(.lib-projgrouphead) > .lib-agents, .lib-project .lib-projagents > .lib-agents { margin-right: var(--lib-chev-room); }
+.lib-project .lib-row.lib-projgrouphead > .lib-rowacts { min-width: 26px; }
+.lib-project .lib-projlist > .lib-projparthead > .lib-rowacts { min-width: 26px; margin-right: 6px; }
+.lib-project .lib-row.lib-projgrouphead { --lib-row-bg: var(--card-2); }
+.lib-project .lib-projlist > .lib-row.lib-projskill { --lib-row-bg: var(--card); }
+.lib-project .lib-projlist > .lib-projparthead { min-height: 36px; padding: 0 10px 0 30px; gap: 6px; --lib-row-bg: color-mix(in srgb, var(--card-2) 45%, var(--card)); }
+/* a project skill row's hover actions over the trailing edge, as the Library's */
+.lib-projlist > .row.lib-projskill > .lib-rowacts { width: 0; margin-left: -11px; overflow: visible; justify-content: flex-end; align-items: center; z-index: 2; isolation: isolate; }
+.lib-projlist > .row.lib-projskill > .lib-rowacts > .lib-icon { position: relative; flex: none; background: var(--lib-row-bg); }
+.lib-projlist > .row.lib-projskill > .lib-rowacts > .lib-icon::before { content: ""; position: absolute; inset: -28px -3px; background: var(--lib-row-bg); z-index: -1; pointer-events: none; }
+.lib-projlist > .row.lib-projskill > .lib-rowacts > .lib-icon:first-child::before { left: -10px; }
+.lib-projlist > .row.lib-projskill > .lib-rowacts > .lib-icon:hover { background: var(--pill); }
+.lib-projlist > .row.lib-projskill > .lib-rowacts > .lib-icon.danger:hover { background: var(--red-soft); }
+@media (hover: none) {
+  .lib-projlist > .row.lib-projskill > .lib-rowacts:not(:focus-within):not(.busy) { pointer-events: none; }
+}
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .lib-project .lib-projlist > .lib-projparthead { --lib-row-bg: var(--card-2); }
+}
+/* narrow, the card's heading gives up its name before the chips' column:
+   the heading's pick and trash take room the Library's heading hasn't */
+@media (max-width: 560px) {
+  .lib-project .lib-projlist > .lib-row.lib-projgrouphead.with-agents > .who { min-width: 0; }
+}
+/* the pick sits at one x down the card's headings too: a part's 6px gap
+   is made up to the group's 12px, and its trash to the group's 26px */
 .lib-project .lib-projparthead > .lib-projgroupick { margin-right: 6px; }
 .lib-project .lib-projgrouphead .sub, .lib-project .lib-projparthead .sub { font-size: 11px; }
 .lib-projfoot { margin: 0; padding: 8px 12px 10px 49px; border-top: 1px solid var(--line-2); }

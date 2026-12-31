@@ -11910,7 +11910,14 @@ magpie.plugin("library", (ctx) => {
   // closed, so it doesn't vanish under the pointer.
   const projectShown = new Map(); // project dir → the skills its open card lists
   const projectAgents = () => projectTwinned(shownAgents().filter((a) => a.projectSkills), "sameSkills", "projectSkills");
-  const projectSkillBlocked = (p, a) => p.dshRoot && a.id.split("@")[0] === "dsh"
+  // Every agent a skill's hand shows in a project: as the Library's list
+  // does, all installed ones, those that read no project skills folder
+  // included, their chip blocked and saying so; only those it does read
+  // are ever written to.
+  const projectChipAgents = () => projectTwinned(shownAgents().filter((a) => a.skills || a.projectSkills), "sameSkills", "projectSkills");
+  const projectSkillBlocked = (p, a) => !a.projectSkills
+    ? t("{agents} reads no project skills folder magpie knows of.", { agents: a.name })
+    : p.dshRoot && a.id.split("@")[0] === "dsh"
     ? t("DeepSeek Harness reads project skills at {root}, not in this subfolder", { root: p.dshRoot }) : "";
   // An old local choice can still be removed, but never added back while
   // dsh reads from an ancestor. Other chips leave that choice as it was
@@ -11939,7 +11946,7 @@ magpie.plugin("library", (ctx) => {
   // twins in a project too when they read one folder or file there
   function projectTwinned(list, key, where) {
     return twinned(list, key).map((a) => {
-      if (!a.twins) return a;
+      if (!a.twins || !a[where]) return { ...a, twins: undefined };
       const twins = a.twins.filter((id) => list.find((x) => x.id === id)?.[where] === a[where]);
       return twins.length ? { ...a, twins } : { ...a, twins: undefined };
     });
@@ -12084,7 +12091,7 @@ magpie.plugin("library", (ctx) => {
     opts.append(lab, el("span", "note", p.copy
       ? t("Copies are made again whenever the library's skill changes; edits made to them are replaced.")
       : t("Links follow the library's skill: an update reaches the project at once.")));
-    const all = projectAgents();
+    const all = projectChipAgents(), placeable = projectAgents();
     opts.append(projectSkillsPick(p, all));
     card.append(opts);
 
@@ -12093,8 +12100,8 @@ magpie.plugin("library", (ctx) => {
     const listBox = el("div", "lib-projlist");
     card.append(listBox);
     drawProjectSkillList(listBox, p, listed, all);
-    const dirs = [...new Set(all.map((a) => a.projectSkills))];
-    const dsh = all.find((a) => projectSkillBlocked(p, a));
+    const dirs = [...new Set(placeable.map((a) => a.projectSkills))];
+    const dsh = placeable.find((a) => projectSkillBlocked(p, a));
     if (dsh) card.append(el("p", "lib-aside lib-projfoot lib-projdsh", projectSkillBlocked(p, dsh)));
     card.append(el("p", "lib-aside lib-projfoot", t("Placed in {dirs} of the project and kept out of git, its .gitignore untouched. A folder there that isn't magpie's is left as it is.", { dirs: dirs.join(", ") })));
     const skip = shownAgents().filter((a) => a.skills && !a.projectSkills);
@@ -12173,8 +12180,8 @@ magpie.plugin("library", (ctx) => {
   // the agents a skill put in a project goes to: those its skills are for
   // already, or, in a project with none yet, every agent here that reads a
   // project's skills (dsh's left out where it reads them further up)
-  function projectSkillAgents(p, all = projectAgents()) {
-    const available = all.filter((a) => !projectSkillBlocked(p, a));
+  function projectSkillAgents(p, all = projectChipAgents()) {
+    const available = all.filter((a) => a.projectSkills && !projectSkillBlocked(p, a));
     const ids = new Set(available.map((a) => a.id));
     const used = [...new Set(Object.values(p.skills || {}).flat())].filter((id) => ids.has(id));
     return used.length ? used : chosenOf(available.filter((a) => !a.gone && !a.unseen && !a.asleep)).map((a) => a.id);
@@ -12308,11 +12315,52 @@ magpie.plugin("library", (ctx) => {
     }
   }
 
+  // A project's trash for library skills: takes them out of this project
+  // only, leaving the library's skills as they are. What the project placed
+  // goes from its agents; a Library skill turned off here goes back to as
+  // the Library gives it. Both writes with no agents clear the entries.
+  async function projectRemoveOut(p, skills) {
+    const names = skills.map((s) => s.name).filter(Boolean);
+    if (!names.length) return;
+    const latest = lib.projects.find((x) => x.dir === p.dir) || p;
+    const shown = projectShown.get(latest.dir);
+    for (const n of names) shown?.delete(n);
+    const placed = names.filter((n) => (latest.skills?.[n] || []).length);
+    const off = names.filter((n) => (latest.skillsOff?.[n] || []).length);
+    const say = names.length === 1
+      ? t("{skill} is out of {name}", { skill: names[0], name: latest.name })
+      : t("{skills} are out of {name}", { skills: names.join(", "), name: latest.name });
+    let said = false;
+    if (placed.length) {
+      await change("projects/skills", { dir: latest.dir, names: placed, agents: [] }, off.length ? "" : say);
+      said = true;
+    }
+    if (off.length) {
+      await change("projects/skill-off", { dir: latest.dir, names: off, agents: [] }, said ? "" : say);
+      said = true;
+    }
+    if (!placed.length && !off.length) status(say, "ok", 4000);
+  }
+
+  function projectRemoveButton(p, skills) {
+    const b = button("", "lib-icon danger lib-projrm", () => projectRemoveOut(p, skills));
+    b.append(svg(GLYPH.trash, 13, 1.4));
+    b.title = t("Remove from this project");
+    b.setAttribute("aria-label", b.title);
+    return b;
+  }
+
+  function projectRowActs(b) {
+    const acts = el("div", "lib-rowacts");
+    acts.append(b);
+    return acts;
+  }
+
   function projectSkillRow(p, s, all) {
     const row = el("div", "row lib-row lib-projskill");
     row._skill = s.name;
     const w = projectSkillText(p, s);
-    row.append(mark(s.icon, GLYPH.skill), w, projectSkillChips(p, s, all));
+    row.append(mark(s.icon, GLYPH.skill), w, projectRowActs(projectRemoveButton(p, [s])), projectSkillChips(p, s, all));
     return row;
   }
 
@@ -12327,7 +12375,7 @@ magpie.plugin("library", (ctx) => {
     who.append(el("div", "sub", n === 1 ? t("1 skill") : t("{n} skills", { n })));
     const pic = g.repo ? mark(g.skills.find((s) => s.icon)?.icon, GLYPH.skill, title) : glyph(g.mine ? GLYPH.skill : GLYPH.folder);
     head.append(pic, who);
-    if (all.length) head.append(projectGroupPick(p, g.skills, all, title), projectGroupChips(p, g.skills, all, "projgroup\n" + p.dir + "\n" + g.key));
+    if (all.length) head.append(projectGroupPick(p, g.skills, all, title), projectRowActs(projectRemoveButton(p, g.skills)), projectGroupChips(p, g.skills, all, "projgroup\n" + p.dir + "\n" + g.key));
     const chev = el("span", "chev");
     chev.append(svg(CHEV_R, 11, 1.7));
     head.append(chev);
@@ -12344,7 +12392,7 @@ magpie.plugin("library", (ctx) => {
     chev.append(svg(CHEV_R, 10, 1.7));
     const n = part.skills.length;
     head.append(chev, el("span", "name" + (part.mono && part.key ? " mono" : ""), part.label), el("span", "sub", String(n)), el("span", "grow"));
-    if (all.length) head.append(projectGroupPick(p, part.skills, all, part.label), projectGroupChips(p, part.skills, all, "projgroup\n" + p.dir + "\n" + fk));
+    if (all.length) head.append(projectGroupPick(p, part.skills, all, part.label), projectRowActs(projectRemoveButton(p, part.skills)), projectGroupChips(p, part.skills, all, "projgroup\n" + p.dir + "\n" + fk));
     head.title = folded ? t("Show its skills") : t("Hide its skills");
     head.onclick = () => { setProjFold(p.dir, fk, !folded); render(); };
     return head;
@@ -12366,7 +12414,7 @@ magpie.plugin("library", (ctx) => {
   function projectSkillChips(p, s, all) {
     const on = p.skills[s.name] || [];
     const via = (a) => { const o = on.find((id) => agentOf(id)?.projectSkills === a.projectSkills); return o ? nameOf(o) : ""; };
-    const blocked = (a) => (s.agents || []).includes(a.id) && !s.hidden ? "" : projectSkillBlocked(p, a);
+    const blocked = (a) => !a.projectSkills ? projectSkillBlocked(p, a) : (s.agents || []).includes(a.id) && !s.hidden ? "" : projectSkillBlocked(p, a);
     return projectSkillRemoval(p, on, scopedChips(p, s, all, "skill", { all: true, via, cantOff: routedOff, blocked }));
   }
 
@@ -12385,11 +12433,11 @@ magpie.plugin("library", (ctx) => {
   // A skill the Library itself gives an agent (not a project), whether a
   // project may take it away from it, and whether it may be changed here:
   // isGlobal / canOff / isAlways / canChange of a project's chips.
-  const projectSkillGlobal = (s, a) => (s.agents || []).includes(a.id) && !s.hidden;
+  const projectSkillGlobal = (s, a) => !!a.projectSkills && (s.agents || []).includes(a.id) && !s.hidden;
   const projectSkillCanOff = (s, a) => !!a.projectSkillOff && !routedOff(a, s);
   const projectSkillAlways = (s, a) => projectSkillGlobal(s, a) && !projectSkillCanOff(s, a);
   const projectSkillHereBlocked = (p, s, a) => !projectSkillGlobal(s, a) && !!projectSkillBlocked(p, a);
-  const projectSkillCanChange = (p, s, a) => !projectSkillAlways(s, a) && !projectSkillHereBlocked(p, s, a);
+  const projectSkillCanChange = (p, s, a) => !!a.projectSkills && !projectSkillAlways(s, a) && !projectSkillHereBlocked(p, s, a);
 
   // Give the agents in turnOn every skill of listed in the project, and take
   // them from those in turnOff: each skill keeps the agents it had beside
@@ -12547,7 +12595,7 @@ magpie.plugin("library", (ctx) => {
       if (dir && dir !== card.dataset.dir) continue;
       const p = lib.projects.find((x) => x.dir === card.dataset.dir);
       if (!p) continue;
-      const all = projectAgents();
+      const all = projectChipAgents();
       const box = card.querySelector(":scope > .lib-projlist");
       let removed = false;
       for (const row of card.querySelectorAll(":scope > .lib-projlist > .lib-projskill")) {
@@ -12658,7 +12706,7 @@ magpie.plugin("library", (ctx) => {
     const canOff = (a) => (skill ? a.projectSkillOff : a.projectOff) && !opts.cantOff?.(a, item);
     const offs = ((skill ? p.skillsOff : p.serversOff) || {})[item.name] || [];
     const own = ((skill ? p.skills : p.servers) || {})[item.name] || [];
-    const on = all.filter((a) => (global(a.id) ? !offs.includes(a.id) : own.includes(a.id))).map((a) => a.id);
+    const on = all.filter((a) => (!skill || !!a.projectSkills) && (global(a.id) ? !offs.includes(a.id) : own.includes(a.id))).map((a) => a.id);
     const path = skill ? "projects/skill" : "projects/server";
     const say = (next) => next.length
       ? t(skill ? "{skill} is in {name} for {agents}" : "{server} is in {name} for {agents}", { skill: item.name, server: item.name, name: p.name, agents: next.map(nameOf).join(", ") })
@@ -12680,7 +12728,7 @@ magpie.plugin("library", (ctx) => {
       if (!global(c.dataset.agent || idsOf(c)[0])) return add(next.filter((id) => !global(id)), c);
       return off(all.filter((a) => global(a.id) && canOff(a) && !next.includes(a.id)).map((a) => a.id), c);
     };
-    const always = (a) => global(a.id) && !canOff(a) ? opts.cantOff?.(a, item) || t("{agent} has it from the Library, and can't have it turned off in one project", { agent: a.name }) : "";
+    const always = (a) => (!skill || !!a.projectSkills) && global(a.id) && !canOff(a) ? opts.cantOff?.(a, item) || t("{agent} has it from the Library, and can't have it turned off in one project", { agent: a.name }) : "";
     const used = usedIn(path + "\n" + p.dir, () => (skill ? lib.skills : lib.servers).flatMap((x) => [
       ...(x.hidden ? [] : (x.agents || []).filter((id) => !((skill ? p.skillsOff : p.serversOff) || {})[x.name]?.includes(id))),
       ...(((skill ? p.skills : p.servers) || {})[x.name] || [])]));
@@ -13637,7 +13685,7 @@ magpie.plugin("library", (ctx) => {
       const sub = el("div", "sub", names.length ? names.join(", ") : t("No skills yet"));
       sub.title = names.length ? names.join(", ") : tilde(p.dir);
       who.append(name, sub);
-      row.append(glyph(GLYPH.folder), who, projectSkillsPick(p, projectAgents(), draw));
+      row.append(glyph(GLYPH.folder), who, projectSkillsPick(p, projectChipAgents(), draw));
       return row;
     });
   }

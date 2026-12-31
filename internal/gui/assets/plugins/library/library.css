@@ -1004,8 +1004,17 @@ input.lib-setname.lib-subname:disabled { opacity: .65; cursor: not-allowed; }
 /* a project's skills, grouped by source as the Library's own list */
 .lib-projlist { display: flex; flex-direction: column; }
 .lib-project .lib-projlist > .lib-row { border-top: 1px solid var(--line-2); }
-.lib-project .lib-projgrouphead { min-height: 46px; padding: 7px 10px 7px 12px; }
-.lib-project .lib-projparthead { min-height: 36px; padding: 0 10px 0 30px; gap: 6px; }
+/* the heading's chevron keeps its room at the rows' end, as in the
+   Library's groups: All and the chips of both lists stand in one column */
+.lib-projlist, .lib-projagents { --lib-chev-room: 25px; }
+.lib-project .lib-projlist > .lib-projgrouphead { position: relative; min-height: 46px; padding: 7px calc(10px + var(--lib-chev-room)) 7px 12px; gap: 12px; }
+.lib-project .lib-projlist > .lib-projgrouphead > .chev { position: absolute; inset-block: 0; right: 12px; width: 11px; height: 11px; margin-block: auto; }
+.lib-project .lib-projlist > .lib-row, .lib-project > .lib-row.lib-projagents { padding-right: 10px; }
+.lib-project .lib-projlist > .lib-row > .lib-agents, .lib-project .lib-projagents > .lib-agents { margin-right: var(--lib-chev-room); }
+.lib-project .lib-projlist > .lib-projparthead { min-height: 36px; padding: 0 10px 0 30px; gap: 6px; }
+/* the pick sits at one x down the card's headings too: a part's row keeps
+   its 6px gap, the space to the hand made up here to the group's 12px */
+.lib-project .lib-projparthead > .lib-projgroupick { margin-right: 6px; }
 .lib-project .lib-projgrouphead .sub, .lib-project .lib-projparthead .sub { font-size: 11px; }
 .lib-projfoot { margin: 0; padding: 8px 12px 10px 49px; border-top: 1px solid var(--line-2); }
 .lib-projfoot + .lib-projfoot { border-top: 0; padding-top: 0; }
@@ -1189,15 +1198,15 @@ input.lib-setname.lib-routername { width: min(220px, 100%); }
    up that room, then runs out past its end as the row did before. +n is
    a chip's width in any font, 3px after the hand rather than --lib-fan,
    and the room makes up the difference. */
-.lib-groups .lib-row > .who { flex-basis: 0; }
-.lib-groups .lib-row > .lib-agents { flex-shrink: 1; min-width: 0; }
-.lib-groups .lib-row > .lib-agents > .lib-ag.all { order: -1; }
-.lib-groups .lib-row > .lib-agents::before {
+.lib-groups .lib-row > .who, .lib-projlist > .lib-row > .who, .lib-projagents > .who { flex-basis: 0; }
+.lib-groups .lib-row > .lib-agents, .lib-projlist > .lib-row > .lib-agents, .lib-projagents > .lib-agents { flex-shrink: 1; min-width: 0; }
+.lib-groups .lib-row > .lib-agents > .lib-ag.all, .lib-projlist > .lib-row > .lib-agents > .lib-ag.all, .lib-projagents > .lib-agents > .lib-ag.all { order: -1; }
+.lib-groups .lib-row > .lib-agents::before, .lib-projlist > .lib-row > .lib-agents::before, .lib-projagents > .lib-agents::before {
   content: ""; flex: 0 1 auto; min-width: 0;
   width: max(0px, calc((var(--lib-hand-cols, 0) - var(--lib-agent-count, 0)) * (24px + var(--lib-fan))));
 }
-.lib-groups .lib-row > .lib-agents > .lib-ag.more { width: 24px; padding: 0; }
-.lib-groups .lib-row > .lib-agents:has(> .lib-ag.more)::before {
+.lib-groups .lib-row > .lib-agents > .lib-ag.more, .lib-projlist > .lib-row > .lib-agents > .lib-ag.more, .lib-projagents > .lib-agents > .lib-ag.more { width: 24px; padding: 0; }
+.lib-groups .lib-row > .lib-agents:has(> .lib-ag.more)::before, .lib-projlist > .lib-row > .lib-agents:has(> .lib-ag.more)::before, .lib-projagents > .lib-agents:has(> .lib-ag.more)::before {
   width: max(0px, calc(var(--lib-fan) - 3px + (var(--lib-hand-cols, 0) - var(--lib-agent-count, 0)) * (24px + var(--lib-fan))));
 }
 /* the heading's chevron in room kept at its end, which its rows and parts
@@ -1209,24 +1218,24 @@ input.lib-setname.lib-routername { width: min(220px, 100%); }
 /* quiet right column in the skills list: borderless All (whisper-quiet at
    rest, revealed on hover with fine pointers) and recessed inactive chips
    so active agents stand out at a glance without a wall of tiny boxes */
-.lib-groups .lib-row > .lib-agents > .lib-ag.all { background: transparent; border-color: transparent; outline-color: transparent; box-shadow: none; color: var(--muted); }
-.lib-groups .lib-row > .lib-agents > .lib-ag.all.on { background: var(--pill); color: var(--fg-2); }
-.lib-groups .lib-row > .lib-agents > .lib-ag.all:hover { background: var(--pill); color: var(--fg); }
-.lib-groups .lib-row > .lib-agents > .lib-ag.all.on:hover { background: var(--pill-hover); color: var(--fg); }
+.lib-groups .lib-row > .lib-agents > .lib-ag.all, .lib-projlist > .lib-row > .lib-agents > .lib-ag.all, .lib-projagents > .lib-agents > .lib-ag.all { background: transparent; border-color: transparent; outline-color: transparent; box-shadow: none; color: var(--muted); }
+.lib-groups .lib-row > .lib-agents > .lib-ag.all.on, .lib-projlist > .lib-row > .lib-agents > .lib-ag.all.on, .lib-projagents > .lib-agents > .lib-ag.all.on { background: var(--pill); color: var(--fg-2); }
+.lib-groups .lib-row > .lib-agents > .lib-ag.all:hover, .lib-projlist > .lib-row > .lib-agents > .lib-ag.all:hover, .lib-projagents > .lib-agents > .lib-ag.all:hover { background: var(--pill); color: var(--fg); }
+.lib-groups .lib-row > .lib-agents > .lib-ag.all.on:hover, .lib-projlist > .lib-row > .lib-agents > .lib-ag.all.on:hover, .lib-projagents > .lib-agents > .lib-ag.all.on:hover { background: var(--pill-hover); color: var(--fg); }
 @media (hover: hover) and (pointer: fine) {
-  .lib-groups .lib-vl > .row > .lib-agents > .lib-ag.all:not(.on) { opacity: 0; transition: opacity .14s ease, background .14s, color .14s; }
-  .lib-groups .lib-vl > .row:is(:hover, :focus-within) > .lib-agents > .lib-ag.all:not(.on) { opacity: 1; }
-  .lib-groups .lib-grouphead > .lib-agents > .lib-ag.all:not(.on) { opacity: .72; transition: opacity .14s ease, background .14s, color .14s; }
-  .lib-groups .lib-grouphead:is(:hover, :focus-within) > .lib-agents > .lib-ag.all:not(.on) { opacity: 1; }
+  .lib-groups .lib-vl > .row > .lib-agents > .lib-ag.all:not(.on), .lib-projlist > .lib-row:not(.lib-projgrouphead) > .lib-agents > .lib-ag.all:not(.on) { opacity: 0; transition: opacity .14s ease, background .14s, color .14s; }
+  .lib-groups .lib-vl > .row:is(:hover, :focus-within) > .lib-agents > .lib-ag.all:not(.on), .lib-projlist > .lib-row:not(.lib-projgrouphead):is(:hover, :focus-within) > .lib-agents > .lib-ag.all:not(.on) { opacity: 1; }
+  .lib-groups .lib-grouphead > .lib-agents > .lib-ag.all:not(.on), .lib-projgrouphead > .lib-agents > .lib-ag.all:not(.on), .lib-projagents > .lib-agents > .lib-ag.all:not(.on) { opacity: .72; transition: opacity .14s ease, background .14s, color .14s; }
+  .lib-groups .lib-grouphead:is(:hover, :focus-within) > .lib-agents > .lib-ag.all:not(.on), .lib-projgrouphead:is(:hover, :focus-within) > .lib-agents > .lib-ag.all:not(.on), .lib-projagents:is(:hover, :focus-within) > .lib-agents > .lib-ag.all:not(.on) { opacity: 1; }
   .lib-vl.scrolling > .row > .lib-agents > .lib-ag.all { transition: none; }
 }
-.lib-groups .lib-row > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more) { background: var(--card-2); border-color: transparent; }
-.lib-groups .lib-row:is(.lib-grouphead, .lib-subhead) > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more) { background: var(--bg); }
-.lib-groups .lib-row > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more) .ic { opacity: .22; }
-.lib-groups .lib-row > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more):hover .ic { opacity: .7; }
-.lib-groups .lib-row > .lib-agents.fanned .lib-ag:not(.on):not(.some):not(.all):not(.more) { border-color: var(--line-2); }
-.lib-groups .lib-row > .lib-agents .lib-ag.on:not(.all) { background: var(--card); border-color: var(--line); border-color: color-mix(in srgb, var(--fg) 18%, var(--line)); box-shadow: 0 1px 2px rgba(0, 0, 0, .07); }
-.lib-groups .lib-row > .lib-agents.fanned .lib-ag.on:not(.all) { box-shadow: none; }
+.lib-groups .lib-row > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more), .lib-projlist > .lib-row > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more), .lib-projagents > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more) { background: var(--card-2); border-color: transparent; }
+.lib-groups .lib-row:is(.lib-grouphead, .lib-subhead) > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more), .lib-projlist > .lib-row:is(.lib-grouphead, .lib-subhead) > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more) { background: var(--bg); }
+.lib-groups .lib-row > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more) .ic, .lib-projlist > .lib-row > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more) .ic, .lib-projagents > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more) .ic { opacity: .22; }
+.lib-groups .lib-row > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more):hover .ic, .lib-projlist > .lib-row > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more):hover .ic, .lib-projagents > .lib-agents .lib-ag:not(.on):not(.some):not(.all):not(.more):hover .ic { opacity: .7; }
+.lib-groups .lib-row > .lib-agents.fanned .lib-ag:not(.on):not(.some):not(.all):not(.more), .lib-projlist > .lib-row > .lib-agents.fanned .lib-ag:not(.on):not(.some):not(.all):not(.more), .lib-projagents > .lib-agents.fanned .lib-ag:not(.on):not(.some):not(.all):not(.more) { border-color: var(--line-2); }
+.lib-groups .lib-row > .lib-agents .lib-ag.on:not(.all), .lib-projlist > .lib-row > .lib-agents .lib-ag.on:not(.all), .lib-projagents > .lib-agents .lib-ag.on:not(.all) { background: var(--card); border-color: var(--line); border-color: color-mix(in srgb, var(--fg) 18%, var(--line)); box-shadow: 0 1px 2px rgba(0, 0, 0, .07); }
+.lib-groups .lib-row > .lib-agents.fanned .lib-ag.on:not(.all), .lib-projlist > .lib-row > .lib-agents.fanned .lib-ag.on:not(.all), .lib-projagents > .lib-agents.fanned .lib-ag.on:not(.all) { box-shadow: none; }
 .lib-pickbar .lib-groupname { flex: 1 1 140px; min-width: 100px; max-width: 240px; margin: 0; }
 .lib-grouphead .lib-grouprename-in { height: 24px; margin: 0; max-width: 260px; font-weight: calc(500 + var(--ui-shift, 0)); }
 

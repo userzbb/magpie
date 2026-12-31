@@ -488,7 +488,7 @@ magpie.plugin("library", (ctx) => {
       const b = e.borderBoxSize?.[0]?.inlineSize;
       handWant.delete(row);
       if (!(w > 0)) continue;
-      const at = b && box.closest(".lib-groups") ? b - 24 : w;
+      const at = b && handList(box) ? b - 24 : w;
       // handFirst measures new rows before paint. Never change the gap in
       // a delivery, even for a row just revealed: wrapping its text can
       // change its own height and end WebKit's delivery in a loop (#8833).
@@ -511,7 +511,7 @@ magpie.plugin("library", (ctx) => {
     const rows = [...handNew].filter((r) => r.isConnected && r._hand?.parentElement === r);
     handNew.clear();
     const ws = rows.map((r) => {
-      if (r._hand.closest(".lib-groups")) return r.offsetWidth - 24;
+      if (handList(r._hand)) return r.offsetWidth - 24;
       const s = getComputedStyle(r);
       return r.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
     });
@@ -524,7 +524,8 @@ magpie.plugin("library", (ctx) => {
     };
     // in the skills' list each hand is as wide as the widest can be, so
     // its chips close up as that one's do (drawSkills, --lib-hand-cols)
-    setGap("--lib-gap", Math.max(box._n || 1, box.closest(".lib-groups")?._handCols || 0));
+    const cols = box.closest(".lib-groups, .lib-projlist")?._handCols || box.closest(".lib-project")?._handCols || 0;
+    setGap("--lib-gap", Math.max(box._n || 1, cols));
     const columns = box.parentElement.parentElement?._mcpAgentCount;
     if (columns) setGap("--lib-mcp-gap", columns);
   }
@@ -727,6 +728,11 @@ magpie.plugin("library", (ctx) => {
 
   // a hand's chips before any waits behind +n: one an agent, or its twins,
   // or its profiles (fams)
+  // The lists whose hands (All and the chips) stand in one column down the
+  // page: the Library's groups, a project card's skills list and its row
+  // over them all.
+  const handList = (box) => box.closest(".lib-groups, .lib-projlist, .lib-row.lib-projagents");
+
   function handOf(all, fams) {
     const shown = [], made = new Set(), twins = twinGroups(all);
     for (const a of all) {
@@ -11047,6 +11053,14 @@ magpie.plugin("library", (ctx) => {
       : fold ? t("Fold every group") : t("Open every group");
   }
 
+  // How many columns a skills hand can be (--lib-hand-cols): the same for
+  // the Library's list and every project card's, so All and the chips of
+  // both stand in one column down the page.
+  function skillHandCols(all = skillAgents()) {
+    const every = withGone(all, lib.skills.flatMap((s) => s.agents || []), "skills");
+    return handOf(every, profileFamilies(every)).length;
+  }
+
   // The skills' lists as last drawn into a box: a group's list keeps its
   // rows through a filter or a fold, and draws only those it hasn't.
   let drawn = null; // { box, lists: Map group → window }
@@ -11056,8 +11070,7 @@ magpie.plugin("library", (ctx) => {
     // down the list, a heading's and a part's too (YujunT46308 on X: each
     // row's All at another x, the headings' further left). A row's hand
     // is its agents and the gone ones it still names, profiles as one chip.
-    const every = withGone(all, lib.skills.flatMap((s) => s.agents || []), "skills");
-    box._handCols = handOf(every, profileFamilies(every)).length;
+    box._handCols = skillHandCols(all);
     box.style.setProperty("--lib-hand-cols", box._handCols);
     box.classList.toggle("picking", !!picking);
     const groups = skillGroups();
@@ -12078,8 +12091,8 @@ magpie.plugin("library", (ctx) => {
     const listed = projectListed(p);
     if (listed.length >= 2 && all.length) card.append(projectGroupRow(p, listed, all));
     const listBox = el("div", "lib-projlist");
-    drawProjectSkillList(listBox, p, listed, all);
     card.append(listBox);
+    drawProjectSkillList(listBox, p, listed, all);
     const dirs = [...new Set(all.map((a) => a.projectSkills))];
     const dsh = all.find((a) => projectSkillBlocked(p, a));
     if (dsh) card.append(el("p", "lib-aside lib-projfoot lib-projdsh", projectSkillBlocked(p, dsh)));
@@ -12257,8 +12270,10 @@ magpie.plugin("library", (ctx) => {
 
   // An open project's skills, grouped by source as the Library's list is:
   // the user's own groups first, each repository or this computer's after,
-  // a big group again by the folder its skills sit in. One group alone has
-  // no heading over it, as the Library's list.
+  // a big group again by the folder its skills sit in. Every group has its
+  // heading, one alone too (the Library's list leaves one alone flat), so a
+  // big group's parts sit under it; its fold is the card's own
+  // (magpie.libProjectFolds), not the Library's.
   function drawProjectSkillList(box, p, listed, all) {
     box.replaceChildren();
     box._names = listed.map((s) => s.name);
@@ -12266,12 +12281,19 @@ magpie.plugin("library", (ctx) => {
       box.append(el("p", "lib-aside lib-projfoot lib-projnone", t("No skills yet")));
       return;
     }
+    // the same --lib-hand-cols as the Library's list, so All and the chips
+    // of both lists stand in one column; the card carries it for its row
+    // over all the skills too
+    const cols = skillHandCols();
+    box._handCols = cols;
+    box.style.setProperty("--lib-hand-cols", cols);
+    const card = box.closest(".lib-project");
+    if (card) { card._handCols = cols; card.style.setProperty("--lib-hand-cols", cols); }
     const groups = sourceSkillGroups(listed, false);
-    const single = groups.length === 1;
     const row = (s) => projectSkillRow(p, s, all);
     for (const g of groups) {
-      const folded = !single && (projFolds[p.dir + "\n" + g.key] ?? listed.length > MANY);
-      if (!single) box.append(projectGroupHead(p, g, all, folded));
+      const folded = projFolds[p.dir + "\n" + g.key] ?? listed.length > MANY;
+      box.append(projectGroupHead(p, g, all, folded));
       if (folded) continue;
       if (!g.parts) {
         for (const s of g.skills) box.append(row(s));

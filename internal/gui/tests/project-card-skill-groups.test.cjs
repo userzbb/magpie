@@ -1,9 +1,11 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
   // A project's own skills list is grouped by source as the Library's list is:
-  // a heading for each repository the project's skills come from and this
-  // computer's, a big group again by the folder its skills sit in, with each
-  // heading's count, its agents' chips and its fold — its own, not the
-  // Library's list's, which has the same groups. One group alone is flat.
+// a heading for each repository the project's skills come from and this
+// computer's, a big group again by the folder its skills sit in, with each
+// heading's count, its agents' chips and its fold — its own, not the
+// Library's list's, which has the same groups. One group alone has its
+// heading too, and its All and chips stand in the Library list's column, All
+// as quiet as there (hidden at rest on a skill row, dim on a heading).
 // In every language at phone width, on Chromium and WebKit. No backend: the
 // API is faked.
 const assert = require("node:assert/strict");
@@ -15,6 +17,7 @@ const { chromium, webkit } = require("playwright");
 const assets = path.resolve(__dirname, "../assets");
 const HOME = "/Users/emo";
 const APP = HOME + "/code/app";
+const SOLO = HOME + "/code/solo";
 const agent = (id, name, more = {}) => ({ id, name, icon: "", skills: `${HOME}/.${id}/skills`, ...more });
 const gh = (name, folder, repo = "acme/kit") => ({
   name, description: name + " things", agents: [], kind: "github",
@@ -47,7 +50,10 @@ function server(lang, posts) {
       agent("codex", "Codex", { projectSkills: ".agents/skills" }),
     ],
     instructions: { agents: [] }, servers: [], skills: SKILLS, foundServers: [], foundSkills: [],
-    projects: [{ dir: APP, name: "app", copy: false, skills: { ...projectSkills }, placed: [], servers: {}, wrote: {} }],
+    projects: [
+      { dir: APP, name: "app", copy: false, skills: { ...projectSkills }, placed: [], servers: {}, wrote: {} },
+      { dir: SOLO, name: "solo", copy: false, skills: Object.fromEntries(KIT_SKILLS.map((n) => [n, ["claude"]])), placed: [], servers: {}, wrote: {} },
+    ],
   });
   return async (route) => {
     const req = route.request(), url = new URL(req.url());
@@ -154,7 +160,66 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const added = posts.flatMap((p) => p.names);
         assert.deepEqual([...new Set(added)].sort(), ["esw-one", "hls-one", "vivado-four", "vivado-one", "vivado-two"], "the whole group's missing skills go in for Codex");
         assert.ok(posts.every((p) => p.dir === APP && p.agents.includes("codex") && p.names.every((n) => KIT_SKILLS.includes(n))), "only the group's skills are written");
+
+        // a project whose skills come from one source shows that source's
+        // heading over its parts, as the Library's list does when it has one
+        // group; its All and chips stand in the Library list's column
+        const solo = page.locator("#view-library .lib-project").filter({ hasText: "~/code/solo" });
+        await solo.locator(".lib-projhead").click();
+        await solo.locator(".lib-projskill").first().waitFor();
+        assert.equal(await solo.locator(".lib-projgrouphead").count(), 1, "one group alone has its heading");
+        assert.deepEqual(await names(solo.locator(".lib-projgrouphead .who .name")), ["acme/kit"]);
+        assert.match(await solo.locator(".lib-projgrouphead .sub").textContent(), /\b9\b/);
+        assert.deepEqual(await names(solo.locator(".lib-projparthead .name")), ["esw", "hls", "vivado"], "its parts sit under it");
+        assert.equal(await solo.locator(".lib-projskill").count(), 9);
+        await page.mouse.move(5, 5);
+        const hand = await page.evaluate(() => {
+          const solo = [...document.querySelectorAll("#view-library .lib-project")].find((c) => c.textContent.includes("~/code/solo"));
+          const box = (row) => {
+            const a = row?.querySelector(":scope > .lib-agents");
+            const all = a?.querySelector(":scope > .lib-ag.all");
+            if (!a || !all) return null;
+            const r = a.getBoundingClientRect(), b = all.getBoundingClientRect();
+            return { x: Math.round(r.left), all: Math.round(b.left), op: parseFloat(getComputedStyle(all).opacity) };
+          };
+          return {
+            libHead: box(document.querySelector("#view-library .lib-group > .lib-grouphead")),
+            libRow: box(document.querySelector("#view-library .lib-group .lib-vl > .row.lib-skill")),
+            projHead: box(solo.querySelector(".lib-projgrouphead")),
+            projPart: box(solo.querySelector(".lib-projparthead")),
+            projRow: box(solo.querySelector(".lib-projskill")),
+            projAll: box(solo.querySelector(".lib-projagents")),
+          };
+        });
+        for (const k of ["libHead", "libRow", "projHead", "projPart", "projRow", "projAll"]) assert.ok(hand[k], `no hand on ${k}`);
+        for (const k of ["libRow", "projPart", "projRow", "projAll"]) {
+          assert.equal(hand[k].all, hand.libHead.all, `${k}'s All is in the Library heading's column`);
+          assert.equal(hand[k].x, hand.libHead.x, `${k}'s chips end in the Library heading's column`);
+        }
+        assert.equal(hand.libRow.x, hand.libHead.x);
+        assert.equal(hand.projHead.x, hand.libHead.x);
+        assert.equal(hand.projHead.all, hand.libHead.all);
+        assert.equal(hand.libRow.op, 0, "a Library skill row's All is hidden at rest");
+        assert.equal(hand.projRow.op, 0, "a project skill row's All is hidden at rest too");
+        assert.equal(hand.libHead.op, 0.72, "a Library heading's All is dim at rest");
+        assert.equal(hand.projHead.op, 0.72, "and a project heading's too");
+        // the pick (⋯) stands in one column down the group's and parts' headings
+        const picks = await page.evaluate(() => {
+          const solo = [...document.querySelectorAll("#view-library .lib-project")].find((c) => c.textContent.includes("~/code/solo"));
+          return [...solo.querySelectorAll(".lib-projgroupick")].map((b) => Math.round(b.getBoundingClientRect().left));
+        });
+        assert.ok(picks.length >= 2, "a pick on the group heading and each part's");
+        assert.ok(picks.every((x) => x === picks[0]), `picks are not in one column: ${picks.join(", ")}`);
+        // its fold is its own, not the Library's
+        await solo.locator(".lib-projgrouphead").click();
+        await page.waitForFunction(() => document.querySelectorAll("#view-library .lib-project .lib-projskill").length === 11);
+        assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem("magpie.libProjectFolds")))[SOLO + "\ngh:acme/kit"], true);
+        const libFolds = JSON.parse(await page.evaluate(() => localStorage.getItem("magpie.libSkillFolds")) || "{}");
+        assert.equal(libFolds["gh:acme/kit"], false, "the Library's own fold of acme/kit is untouched");
+        assert.ok(Object.keys(libFolds).every((k) => !k.includes(SOLO)), "no fold of the project card's goes into the Library's list");
+        assert.equal(await libKit.locator(".lib-subhead").count(), 3, "the Library's group of the same source stays open");
         assert.deepEqual(errors, []);
+        await ctx.close();
         await ctx.close();
       });
     }
